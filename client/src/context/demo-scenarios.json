@@ -197,8 +197,8 @@
     },
     {
      "t": "14:03",
-     "label": "La batterie tombe à 14 %",
-     "battery": 14,
+     "label": "La batterie tombe à 8 %",
+     "battery": 8,
      "expect": [
       "confirmRoom",
       "economy"
@@ -232,8 +232,8 @@
     },
     {
      "t": "14:10",
-     "label": "Batterie à 24 % : le mode économie reste actif",
-     "battery": 24,
+     "label": "Batterie à 12 % : le mode économie reste actif",
+     "battery": 12,
      "expect": [
       "economy"
      ]

@@ -1,14 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BellRing, Hourglass, UserX, CalendarClock, CircleCheck, CloudOff, RotateCcw, Umbrella, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PartyPopper, Snowflake, Sun, Thermometer, TriangleAlert } from 'lucide-react';
 import { api, useFetch } from '../api.js';
 import { DAYS, Empty, Loading, SubjectTag, ago, dayAfter, fmtDateTime, inDays, longDate, useToast, weightedAvg, ymd } from '../ui.jsx';
 import { NowCard, useHoliday } from '../live.jsx';
+import { Eye, EyeOff, Battery, BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, Leaf, Pause, Plug, TrendingDown } from 'lucide-react';
+import { battery, useBattery } from '../context/battery.js';
 import { useApplied } from '../context/AdaptContext.js';
 import { DueBadge } from './Homework.jsx';
 
 const todayIdx = () => { const d = new Date().getDay(); return d >= 1 && d <= 5 ? d : 0; };
 const SOON_DAYS = 7; // « devoirs proches » = échéance dans les 7 prochains jours
 const WX = (code) => code == null ? Thermometer : code === 0 ? Sun : code <= 2 ? CloudSun : code === 3 ? Cloud : code <= 48 ? CloudFog : code <= 57 ? CloudDrizzle : code <= 67 ? CloudRain : code <= 77 ? Snowflake : code <= 82 ? CloudRain : code <= 86 ? CloudSnow : CloudLightning;
+// Afficher / masquer les boutons de simulation (météo, séance, batterie) : seules les informations restent.
+// Choix mémorisé dans le navigateur et partagé par toutes les cartes.
+export function useShowSims() {
+  const [on, setOn] = useState(() => localStorage.getItem('showSims') !== 'off');
+  useEffect(() => { const f = () => setOn(localStorage.getItem('showSims') !== 'off'); window.addEventListener('sims-toggle', f); return () => window.removeEventListener('sims-toggle', f); }, []);
+  const toggle = () => { localStorage.setItem('showSims', on ? 'off' : 'on'); window.dispatchEvent(new Event('sims-toggle')); };
+  return [on, toggle];
+}
+export function SimToggle() {
+  const [on, toggle] = useShowSims();
+  return <button className="btn ghost sm sim-toggle" aria-pressed={!on} onClick={toggle}>{on ? <><EyeOff size={14} /> Masquer les simulations</> : <><Eye size={14} /> Afficher les simulations</>}</button>;
+}
+
 const WxIcon = ({ code, size = 44 }) => { const I = WX(code); return <I size={size} strokeWidth={1.75} />; };
 
 // Scénarios météo simulables d'un clic (enseignant) : chacun montre comment l'application s'adapte.
@@ -24,6 +39,7 @@ export function WeatherCard({ user, weather }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const w = weather?.data;
+  const [showSims] = useShowSims();
   const simulate = async (mode) => {
     setBusy(true);
     try { await api('/api/weather/demo', { method: 'POST', body: { mode } }); window.dispatchEvent(new Event('app-refresh')); toast(mode ? `Simulation : ${WX_SCENARIOS.find((s) => s.mode === mode)?.label.toLowerCase()}.` : 'Retour à la météo réelle.'); }
@@ -32,7 +48,7 @@ export function WeatherCard({ user, weather }) {
   };
   return (
     <section className={'card weather-card lvl-' + (w?.level || 'na')}>
-      <div className="row between"><h2>Météo à Tunis</h2>{w?.demo && user.role === 'prof' && <span className="pill">Simulation</span>}</div>
+      <div className="row between"><h2>Météo à Tunis</h2>{w?.demo && <span className="pill">Simulation</span>}</div>
       {!w ? <p className="muted">Lecture de la météo…</p> : !w.ok ? (
         <div className="wx-now wx-down"><span className="wx-icon" aria-hidden="true"><CloudOff size={44} strokeWidth={1.75} /></span><div><strong>Service météo indisponible</strong><span className="muted">Nous ne pouvons pas connaître la météo pour le moment. Les cours ont lieu normalement.</span></div></div>
       ) : (
@@ -45,7 +61,7 @@ export function WeatherCard({ user, weather }) {
           <p className={'wx-advice ' + w.level}>{w.level === 'alerte' ? <CloudLightning size={16} /> : w.level === 'vigilance' ? <TriangleAlert size={16} /> : w.level === 'pluie' ? <Umbrella size={16} /> : <CircleCheck size={16} />} {w.advice}</p>
         </>
       )}
-      {user.role === 'prof' && (
+      {showSims && (
         <details className="wx-sim"><summary>Tester l’adaptation météo</summary>
           <div className="wx-scenarios">
             {WX_SCENARIOS.map(({ mode, Icon, tone, label, help }) => {
@@ -74,6 +90,7 @@ export function SessionCard({ sim }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const s = sim.data;
+  const [showSims] = useShowSims();
   const run = async (mode) => {
     setBusy(true);
     try { await api('/api/session-sim', { method: 'POST', body: { mode } }); window.dispatchEvent(new Event('app-refresh')); toast(mode ? `Simulation : ${SESSION_SCENARIOS.find((x) => x.mode === mode).label.toLowerCase()}.` : 'Retour à la normale.'); }
@@ -81,6 +98,7 @@ export function SessionCard({ sim }) {
     setBusy(false);
   };
   const cur = SESSION_SCENARIOS.find((x) => x.mode === s?.mode);
+  if (!showSims) return null; // simulations masquées : la carte Séance disparaît
   return (
     <section className={'card weather-card session-card' + (cur ? ' t-' + cur.tone : '')}>
       <div className="row between"><h2>Séance</h2>{cur && <span className="pill">Simulation</span>}</div>
@@ -88,7 +106,7 @@ export function SessionCard({ sim }) {
         <span className="wx-icon" aria-hidden="true">{cur ? <cur.Icon size={44} strokeWidth={1.75} /> : <CalendarClock size={44} strokeWidth={1.75} />}</span>
         <div><strong>{cur ? s.title : 'Aucune situation particulière'}</strong><span className="muted">{cur ? s.text : 'Les cours se déroulent comme prévu dans l’emploi du temps.'}</span></div>
       </div>
-      <details className="wx-sim"><summary>Tester l’adaptation séance</summary>
+      {showSims && <details className="wx-sim"><summary>Tester l’adaptation séance</summary>
         <div className="wx-scenarios one">
           {SESSION_SCENARIOS.map(({ mode, Icon, tone, label, help }) => (
             <button key={mode} className={'wx-scn t-' + tone + (s?.mode === mode ? ' on' : '')} aria-pressed={s?.mode === mode} disabled={busy} onClick={() => run(mode)} title={help}>
@@ -97,7 +115,45 @@ export function SessionCard({ sim }) {
           ))}
         </div>
         <button className="btn ghost sm" disabled={busy || !cur} onClick={() => run(null)}><RotateCcw size={14} /> Revenir à la normale</button>
-      </details>
+      </details>}
+    </section>
+  );
+}
+
+// Batterie : niveau réel ou simulé. Sous 10 %, le mode économie s'active tout seul (désactivable).
+const ECO = 10;
+const BAT_PRESETS = [100, 50, 15, 9, 5];
+export function BatteryCard() {
+  const b = useBattery();
+  const [showSims] = useShowSims();
+  const applied = useApplied(), eco = applied.has('economy');
+  const lvl = b.level === null ? null : Math.round(b.level);
+  const Icon = b.charging ? BatteryCharging : lvl === null ? Battery : lvl < ECO ? BatteryWarning : lvl < 30 ? BatteryLow : lvl < 70 ? BatteryMedium : BatteryFull;
+  const tone = lvl === null ? 'na' : lvl < ECO ? 'low' : lvl < 30 ? 'mid' : 'ok';
+  if (!showSims) return null; // simulations masquées : la carte Batterie disparaît
+  return (
+    <section className={'card weather-card battery-card t-' + tone}>
+      <div className="row between"><h2>Batterie</h2>{b.mode === 'sim' && <span className="pill">Simulation</span>}</div>
+      <div className="wx-now">
+        <span className="wx-icon" aria-hidden="true"><Icon size={44} strokeWidth={1.75} /></span>
+        <div><strong className="wx-temp">{lvl === null ? '–' : lvl + ' %'}</strong>
+          <span className="muted">{lvl === null ? 'Niveau inconnu (navigateur sans accès à la batterie) : utilisez la simulation.' : b.charging ? 'En charge' : b.speed < 0 ? 'Décharge en cours…' : b.mode === 'sim' ? 'Niveau simulé' : 'Niveau réel de l’appareil'}</span></div>
+      </div>
+      {lvl !== null && <div className="meter bat-meter" role="img" aria-label={`Batterie ${lvl} %`}><i className={lvl < ECO ? 'low' : ''} style={{ width: lvl + '%' }} /><b style={{ left: ECO + '%' }} title="Seuil du mode économie" /></div>}
+      <p className={'wx-advice ' + (eco ? 'eco-on' : 'ok')}><Leaf size={16} /> {eco ? 'Mode économie actif : thème sombre, animations coupées, actualisation 10 fois plus lente.' : `Le mode économie s’active automatiquement sous ${ECO} %.`}</p>
+      {showSims && <details className="wx-sim" open={b.mode === 'sim'}><summary>Simuler la batterie</summary>
+        <label className="field"><span>Niveau : {lvl ?? '–'} %</span><input type="range" min="0" max="100" value={lvl ?? 100} onChange={(e) => battery.set(+e.target.value)} /></label>
+        <div className="row wrap">
+          {BAT_PRESETS.map((v) => <button key={v} className={'btn sm ' + (v < ECO ? 'primary' : 'ghost')} aria-pressed={b.mode === 'sim' && lvl === v} onClick={() => battery.set(v)}>{v} %</button>)}
+        </div>
+        <div className="row wrap">
+          {b.speed < 0 ? <button className="btn ghost sm" onClick={battery.stop}><Pause size={14} /> Arrêter la décharge</button>
+            : <button className="btn ghost sm" onClick={() => battery.drain(-1)}><TrendingDown size={14} /> Décharger (−1 %/s)</button>}
+          {b.speed > 0 ? <button className="btn ghost sm" onClick={battery.stop}><Pause size={14} /> Débrancher</button>
+            : <button className="btn ghost sm" onClick={() => battery.drain(2)}><Plug size={14} /> Brancher le chargeur</button>}
+          <button className="btn ghost sm" disabled={b.mode === 'real'} onClick={battery.useReal}><RotateCcw size={14} /> {b.realAvailable ? 'Revenir à la batterie réelle' : 'Arrêter la simulation'}</button>
+        </div>
+      </details>}
     </section>
   );
 }
@@ -150,7 +206,7 @@ export default function Home({ user, go, weather }) {
           </div>
         </section>
         <SoonHomework user={user} hw={hw} go={go} title={isProf ? 'Devoirs en cours' : 'Seuls devoirs à ne pas oublier'} />
-        <WeatherCard user={user} weather={weather} />
+        <div className="side-stack"><SimToggle /><WeatherCard user={user} weather={weather} /><BatteryCard /></div>
       </div>
     );
   }
@@ -168,12 +224,12 @@ export default function Home({ user, go, weather }) {
   return (
     <div className="grid home">
       <div className="span2"><NowCard user={user} go={go} /></div>
-      {isProf ? (
-        <div className="side-stack">{/* simulations côte à côte : météo et séance */}
-          <WeatherCard user={user} weather={weather} />
-          <SessionCard sim={ssim} />
-        </div>
-      ) : <WeatherCard user={user} weather={weather} />}
+      <div className="side-stack">{/* simulations côte à côte : météo, séance et batterie (enseignant et étudiant) */}
+        <SimToggle />
+        <WeatherCard user={user} weather={weather} />
+        <SessionCard sim={ssim} />
+        <BatteryCard />
+      </div>
       <section className="card span2">
         <h2>{closed ? 'Cours suspendus' : today ? `Cours du ${DAYS[today].toLowerCase()}` : 'Pas de cours aujourd’hui'}</h2>
         {closed ? <Empty title="Cours suspendus">Alerte météo : tous les cours du jour sont suspendus.</Empty> : todays.length === 0 ? <Empty title="Rien de prévu">Journée libre : consultez l’emploi du temps de la semaine.</Empty> : (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlarmClock, Paperclip } from 'lucide-react';
+import { AlarmClock, FlaskConical, Paperclip, RotateCcw } from 'lucide-react';
 import { api, useFetch } from '../api.js';
 import { Avatar, Confirm, Empty, ErrorBox, Field, Loading, Modal, SubjectTag, ago, dueIn, fmtDateTime, useToast } from '../ui.jsx';
 
@@ -98,7 +98,7 @@ function ProfHomework({ hw, reload, onDelete }) {
 }
 
 // ================= étudiant =================
-function SubmitForm({ hw, onDone }) {
+function SubmitForm({ hw, onDone, onSimSubmit }) {
   const toast = useToast();
   const [text, setText] = useState(hw.mySubmission?.text || '');
   const [file, setFile] = useState(null);
@@ -107,6 +107,11 @@ function SubmitForm({ hw, onDone }) {
   const send = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
+      if (hw.demo) { // devoir de démonstration : rien n'est envoyé au serveur
+        const late = new Date(hw.dueAt) < Date.now();
+        onSimSubmit({ text, attachment: file ? { name: file.name, url: '#' } : hw.mySubmission?.attachment || null, submittedAt: new Date().toISOString(), late });
+        toast(late ? 'Simulation : devoir rendu (en retard).' : 'Simulation : devoir rendu.'); onDone(); setBusy(false); return;
+      }
       const attachment = (await upload(file)) || hw.mySubmission?.attachment || null;
       const r = await api(`/api/homework/${hw.id}/submit`, { method: 'POST', body: { text, attachment } });
       toast(r.late ? 'Devoir rendu (en retard).' : 'Devoir rendu. Votre enseignant est notifié.'); onDone();
@@ -118,19 +123,20 @@ function SubmitForm({ hw, onDone }) {
       <Field label="Votre réponse ou un lien"><textarea rows="3" value={text} onChange={(e) => setText(e.target.value)} placeholder="Texte, lien vers votre dépôt…" /></Field>
       <Field label="Fichier" hint={hw.mySubmission?.attachment ? `Fichier actuel : ${hw.mySubmission.attachment.name}` : 'PDF, image, .zip… 10 Mo max'}><input type="file" onChange={(e) => setFile(e.target.files[0])} /></Field>
       {err && <p className="inline-error" role="alert">{err}</p>}
-      <div className="row end"><button className="btn primary" disabled={busy || (!text.trim() && !file && !hw.mySubmission?.attachment)}>{busy ? 'Envoi…' : hw.mySubmission ? 'Mettre à jour mon rendu' : 'Rendre le devoir'}</button></div>
+      <div className="row end"><button className={'btn primary' + (!hw.mySubmission && dueIn(hw.dueAt).level === 'urgent' ? ' blink' : '')} disabled={busy || (!text.trim() && !file && !hw.mySubmission?.attachment)}>{busy ? 'Envoi…' : hw.mySubmission ? 'Mettre à jour mon rendu' : 'Rendre le devoir'}</button></div>
     </form>
   );
 }
 
-function StudentHomework({ hw, reload }) {
+function StudentHomework({ hw, reload, onSimSubmit }) {
   const s = hw.mySubmission;
+  const urgent = !s && dueIn(hw.dueAt).level === 'urgent'; // échéance dans moins de 2 h : le bouton clignote
   const [open, setOpen] = useState(false);
   const graded = s && s.grade != null;
   return (
-    <article className={'card hw' + (!s && dueIn(hw.dueAt).level === 'urgent' ? ' urgent' : '')}>
+    <article className={'card hw' + (urgent ? ' urgent' : '')}>
       <header className="row between wrap">
-        <div><h3>{hw.title}</h3><div className="row wrap"><SubjectTag subject={hw.subject} /><small className="muted">{hw.author.name} · à rendre le {fmtDateTime(hw.dueAt)}</small></div></div>
+        <div><h3>{hw.title}{hw.demo && <span className="pill"> Démo</span>}{hw.simulated && <span className="pill"> Échéance simulée</span>}</h3><div className="row wrap"><SubjectTag subject={hw.subject} /><small className="muted">{hw.author.name} · à rendre le {fmtDateTime(hw.dueAt)}</small></div></div>
         <DueBadge dueAt={hw.dueAt} done={!!s} />
       </header>
       {hw.body && <p className="body">{hw.body}</p>}
@@ -139,11 +145,50 @@ function StudentHomework({ hw, reload }) {
       {graded && <div className="graded"><strong>{s.grade}/20</strong>{s.feedback && <span>« {s.feedback} »</span>}</div>}
       {!graded && (
         <>
-          <footer className="row"><button className={'btn sm ' + (s ? 'ghost' : 'primary')} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Fermer' : s ? 'Modifier mon rendu' : 'Rendre ce devoir'}</button></footer>
-          {open && <SubmitForm hw={hw} onDone={() => { setOpen(false); reload(); }} />}
+          <footer className="row"><button className={'btn sm ' + (s ? 'ghost' : 'primary') + (urgent && !open ? ' blink' : '')} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Fermer' : s ? 'Modifier mon rendu' : 'Rendre ce devoir'}</button></footer>
+          {open && <SubmitForm hw={hw} onSimSubmit={onSimSubmit} onDone={() => { setOpen(false); reload(); }} />}
         </>
       )}
     </article>
+  );
+}
+
+// Échéances simulées (décalage par rapport à maintenant), pour tester rappels et bouton qui clignote.
+const DUE_SIMS = [
+  { label: 'Dans 3 jours', ms: 3 * 86400e3 },
+  { label: 'Dans 20 h', ms: 20 * 3600e3 },
+  { label: 'Dans 1 h 30', ms: 90 * 60e3 },
+  { label: 'Dans 10 min', ms: 10 * 60e3 },
+  { label: 'Dépassée', ms: -30 * 60e3 },
+];
+const DEMO_HW = () => ({ id: 'demo', demo: true, title: 'Devoir de démonstration', body: 'Devoir fictif pour tester la simulation : rien n’est envoyé au serveur.',
+  subject: null, author: { name: 'Simulation' }, dueAt: new Date(Date.now() + 90 * 60e3).toISOString(), mySubmission: null });
+
+function HomeworkSim({ todo, sim, setSim, hasDemo, addDemo, reset }) {
+  const [target, setTarget] = useState('all');
+  const apply = (ms) => {
+    const ids = target === 'all' ? todo.map((h) => h.id) : [target];
+    const due = new Date(Date.now() + ms).toISOString();
+    setSim({ ...sim, ...Object.fromEntries(ids.map((id) => [id, due])) });
+  };
+  return (
+    <details className="card sim-card" open={Object.keys(sim).length > 0 || hasDemo}>
+      <summary><FlaskConical size={16} /> Simuler une échéance</summary>
+      <p className="muted">Changez la date limite d’un devoir (sur votre écran uniquement). À moins de 2 h, le devoir passe en rouge et le bouton « Rendre ce devoir » clignote.</p>
+      <div className="row wrap">
+        <label className="field"><span>Devoir</span><select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="all">Tous les devoirs à faire ({todo.length})</option>
+          {todo.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
+        </select></label>
+      </div>
+      <div className="row wrap">
+        {DUE_SIMS.map((d) => <button key={d.label} className={'btn sm ' + (d.ms > 0 && d.ms <= 2 * 3600e3 ? 'primary' : 'ghost')} disabled={!todo.length} onClick={() => apply(d.ms)}>{d.label}</button>)}
+      </div>
+      <div className="row wrap">
+        {!hasDemo && <button className="btn ghost sm" onClick={addDemo}>Ajouter un devoir de démonstration</button>}
+        <button className="btn ghost sm" disabled={!Object.keys(sim).length && !hasDemo} onClick={reset}><RotateCcw size={14} /> Revenir aux vraies échéances</button>
+      </div>
+    </details>
   );
 }
 
@@ -154,7 +199,9 @@ export default function Homework({ user }) {
   const subjects = useFetch('/api/subjects');
   const [creating, setCreating] = useState(false);
   const [del, setDel] = useState(null);
-  useTick();
+  const [simDue, setSimDue] = useState({}); // id du devoir → date limite simulée
+  const [demo, setDemo] = useState(null); // devoir fictif, local
+  useTick(5000);
   if (hw.loading && !hw.data) return <Loading />;
   if (hw.error && !hw.data) return <ErrorBox message={hw.error} onRetry={hw.reload} />;
   const mine = (subjects.data || []).filter((s) => s.profId === user.id);
@@ -174,13 +221,16 @@ export default function Homework({ user }) {
       </div>
     );
   }
-  const todo = list.filter((h) => !h.mySubmission), done = list.filter((h) => h.mySubmission).reverse();
+  const all = (demo ? [demo, ...list] : list).map((h) => (simDue[h.id] ? { ...h, dueAt: simDue[h.id], simulated: !h.demo } : h));
+  const todo = all.filter((h) => !h.mySubmission), done = all.filter((h) => h.mySubmission).reverse();
+  const card = (h) => <StudentHomework key={h.id} hw={h} reload={hw.reload} onSimSubmit={(sub) => setDemo({ ...demo, mySubmission: sub })} />;
   return (
     <div className="stack">
+      <HomeworkSim todo={todo} sim={simDue} setSim={setSimDue} hasDemo={!!demo} addDemo={() => setDemo(DEMO_HW())} reset={() => { setSimDue({}); setDemo(null); }} />
       <h2>À faire ({todo.length})</h2>
-      {todo.length === 0 ? <Empty title="Rien à rendre">Bravo, vous êtes à jour !</Empty> : todo.map((h) => <StudentHomework key={h.id} hw={h} reload={hw.reload} />)}
+      {todo.length === 0 ? <Empty title="Rien à rendre">Bravo, vous êtes à jour !</Empty> : todo.map(card)}
       <h2>Rendus ({done.length})</h2>
-      {done.length === 0 ? <p className="muted">Vos devoirs rendus apparaîtront ici, avec la note et le commentaire de l’enseignant.</p> : done.map((h) => <StudentHomework key={h.id} hw={h} reload={hw.reload} />)}
+      {done.length === 0 ? <p className="muted">Vos devoirs rendus apparaîtront ici, avec la note et le commentaire de l’enseignant.</p> : done.map(card)}
     </div>
   );
 }

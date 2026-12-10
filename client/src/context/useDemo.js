@@ -17,7 +17,7 @@ export const EVENTS = [
   { text: 'Le capteur de position tombe en panne', patch: { people: { Nour: [null, 0] } } },
   { text: 'L\'enseignant ouvre le pointage', patch: { session: S(true) } },
   { text: 'Nour confirme sa présence', patch: { session: S(true, true) } },
-  { text: 'La batterie tombe à 14 %', patch: { battery: 14 } },
+  { text: 'La batterie tombe à 8 %', patch: { battery: 8 } },
   { text: 'La batterie remonte à 60 %', patch: { battery: 60 } },
   { text: 'Le bruit monte à 82 dB', patch: { noise: 82 } },
   { text: 'Le bruit retombe à 50 dB', patch: { noise: 50 } },

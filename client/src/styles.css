@@ -353,3 +353,30 @@ svg.lucide { flex-shrink: 0; vertical-align: -0.18em; }
 .absent-tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .8rem; color: #fff; background: #5b6770; justify-self: start; }
 .is-absent > strong, .slot.is-absent > span { text-decoration: line-through; opacity: .6; }
 .side-stack { display: grid; gap: 18px; align-content: start; }
+
+/* ===== Simulations (positions, devoirs, présence) ===== */
+.sim-card { border-style: dashed; }
+.sim-card.on { border-style: solid; border-color: var(--warn); }
+.sim-card > summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.sim-card > summary + * { margin-top: 10px; }
+.sim-card .row + .row, .sim-card p + .row { margin-top: 8px; }
+.possim-time { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.possim-table td { vertical-align: middle; }
+.possim-table tr.sensor-down td:first-child { opacity: .7; }
+.possim-table tr.sensor-weak td:first-child { color: #b54708; }
+.legend .dot.weak { background: #f79009; }
+.sim-board { font-size: 1.05rem; } .sim-board strong { letter-spacing: .25em; font-size: 1.3rem; }
+/* bouton « Rendre ce devoir » qui clignote quand l'échéance approche */
+.btn.blink { animation: btn-blink 1s ease-in-out infinite; }
+@keyframes btn-blink { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 45, 32, .7); filter: none; } 50% { box-shadow: 0 0 0 6px rgba(217, 45, 32, 0); filter: brightness(1.25); background: var(--danger); border-color: var(--danger); color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .btn.blink { animation: none; outline: 3px solid var(--danger); outline-offset: 2px; } }
+
+/* ===== Batterie (réelle ou simulée) ===== */
+.battery-card .wx-now div { display: grid; gap: 2px; }
+.battery-card.t-ok .wx-icon { color: var(--ok); } .battery-card.t-mid .wx-icon { color: #c25400; } .battery-card.t-na .wx-icon { color: var(--muted); }
+.battery-card.t-low { border-color: var(--danger); box-shadow: 4px 4px 0 var(--danger); } .battery-card.t-low .wx-icon { color: var(--danger); }
+.bat-meter { position: relative; overflow: visible; } .bat-meter i { border-radius: 99px; } .bat-meter i.low { background: var(--danger); }
+.bat-meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--danger); }
+.wx-advice.eco-on { background: #dff5e6; color: #0f4a2a; } [data-theme='dark'] .wx-advice.eco-on { background: #173d28; color: #c9f2d8; }
+.battery-card .wx-sim .row { margin-top: 8px; }
+.sim-toggle { justify-self: end; }

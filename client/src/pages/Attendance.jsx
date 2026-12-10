@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { FlaskConical, KeyRound, Play, RotateCcw, Clock } from 'lucide-react';
+import { SessionCard } from './Home.jsx';
 import { api, useFetch } from '../api.js';
 import { Empty, ErrorBox, Field, Loading, SubjectTag, fmtDate, fmtTime, useToast } from '../ui.jsx';
 import { ArrivalChart, NowCard, PresentList, RandomTools, SeatMap, Stats, useNow } from '../live.jsx';
@@ -12,14 +14,77 @@ function useCountdown(iso) {
   return { left, text: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` };
 }
 
+// ================= simulation (étudiant) =================
+// Séance fictive, sur cet écran uniquement : rien n'est enregistré sur le serveur.
+const newCode = () => String(Math.floor(100000 + Math.random() * 900000));
+function makeSim(subject, { requireCode, late }) {
+  const now = Date.now(), startAt = new Date(now - (late ? 8 : 1) * 60000);
+  return { subject: subject || { name: 'Cours simulé', color: '#5A6B7A' }, requireCode, code: newCode(), startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + 90 * 60000).toISOString(), status: null, time: null };
+}
+// pointage simulé : en retard au-delà de 5 min après le début (même règle que le serveur)
+const simCheck = (sim) => ({ ...sim, status: Date.now() - new Date(sim.startAt) > 5 * 60000 ? 'late' : 'present', time: new Date().toISOString() });
+
+function SimSession({ sim, setSim, toast }) {
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState('');
+  const check = (e) => {
+    e?.preventDefault(); setErr('');
+    if (sim.requireCode && code !== sim.code) { setErr('Code incorrect. Vérifiez le code affiché au tableau.'); return; }
+    const next = simCheck(sim); setSim(next); setCode('');
+    toast(next.status === 'late' ? 'Simulation : présence enregistrée – en retard.' : 'Simulation : présence enregistrée.');
+  };
+  return (
+    <section className="hero live sim-hero" aria-label="Séance simulée">
+      <div className="hero-top"><span className="onair"><i />Séance simulée</span><span className="clock">{fmtTime(sim.startAt)}–{fmtTime(sim.endAt)}</span></div>
+      <h2>{sim.subject.name}</h2>
+      {sim.status ? (
+        <div className="hero-done"><span className="stamp">{sim.status === 'late' ? 'En retard' : 'Présent'}</span><p>Vous avez pointé à <strong>{fmtTime(sim.time)}</strong> (simulation).</p></div>
+      ) : (
+        <form className="hero-action" onSubmit={check}>
+          <p>Votre enseignant a ouvert l’appel{sim.requireCode ? ' avec un code' : ''}. Êtes-vous dans la salle ?</p>
+          {sim.requireCode && <>
+            <p className="sim-board">Code affiché au tableau : <strong>{sim.code}</strong></p>
+            <input className="code-input" inputMode="numeric" maxLength="6" placeholder="Code" aria-label="Code à 6 chiffres affiché au tableau" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+          </>}
+          <button className="btn hl big" disabled={sim.requireCode && code.length !== 6}>{sim.requireCode ? 'Pointer' : 'Je suis là'}</button>
+          {err && <p className="hero-err" role="alert">{err}</p>}
+        </form>
+      )}
+    </section>
+  );
+}
+
+function StudentSimPanel({ subjects, sim, setSim }) {
+  const [late, setLate] = useState(false);
+  const subject = subjects?.[0]?.subject;
+  const start = (requireCode) => setSim(makeSim(subject, { requireCode, late }));
+  return (
+    <details className="card sim-card" open={!!sim}>
+      <summary><FlaskConical size={16} /> Simuler une séance</summary>
+      <p className="muted">Testez le pointage sans vraie séance : rien n’est enregistré sur le serveur.</p>
+      <div className="row wrap">
+        <button className="btn primary sm" onClick={() => start(false)}><Play size={14} /> L’enseignant commence la séance</button>
+        <button className="btn ghost sm" onClick={() => start(true)}><KeyRound size={14} /> Séance avec code à entrer</button>
+        <label className="check"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> <Clock size={14} /> J’arrive en retard (séance commencée il y a 8 min)</label>
+      </div>
+      {sim && <button className="btn ghost sm" onClick={() => setSim(null)}><RotateCcw size={14} /> Arrêter la simulation</button>}
+    </details>
+  );
+}
+
 // ================= student =================
 function StudentView({ user, go }) {
   const toast = useToast();
   const { data, loading, error, reload } = useFetch('/api/attendance/me');
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState(null);
+  const [sim, setSim] = useState(null); // séance simulée
   const manual = async (e) => {
     e.preventDefault(); setMsg(null);
+    if (sim && !sim.status && code === sim.code) { // le code de la séance simulée est accepté ici aussi
+      const next = simCheck(sim); setSim(next); setCode('');
+      setMsg({ ok: true, text: `Simulation : pointé « ${LABEL[next.status]} » en ${sim.subject.name}.` }); return;
+    }
     try { const r = await api('/api/attendance/checkin', { method: 'POST', body: { code } }); setMsg({ ok: true, text: `Pointé « ${LABEL[r.status]} » en ${r.subject.name}.` }); toast('Présence enregistrée.'); setCode(''); reload(); }
     catch (x) { setMsg({ ok: false, text: x.message }); }
   };
@@ -28,7 +93,8 @@ function StudentView({ user, go }) {
 
   return (
     <div className="stack">
-      <NowCard user={user} go={go} onChange={reload} />
+      {sim ? <SimSession sim={sim} setSim={setSim} toast={toast} /> : <NowCard user={user} go={go} onChange={reload} />}
+      <StudentSimPanel subjects={data?.perSubject} sim={sim} setSim={setSim} />
       <details className="card fallback">
         <summary>Mon enseignant m’a donné un code</summary>
         <form className="row wrap" onSubmit={manual}>
@@ -145,6 +211,7 @@ function ProfView({ user, go }) {
   const subjects = useFetch('/api/subjects');
   const students = useFetch('/api/students');
   const now = useNow();
+  const ssim = useFetch('/api/session-sim', { poll: 15000 });
   if (sessions.loading && !sessions.data) return <Loading />;
   if (sessions.error && !sessions.data) return <ErrorBox message={sessions.error} onRetry={sessions.reload} />;
 
@@ -176,6 +243,7 @@ function ProfView({ user, go }) {
           </div>
         </>
       ) : <StartCard subjects={mine} slot={now.data?.slot} holiday={now.data?.holiday} onStart={start} />)}
+      {tab === 'live' && <SessionCard sim={ssim} />}
 
       {tab === 'stats' && <Stats />}
 

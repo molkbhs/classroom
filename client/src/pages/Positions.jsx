@@ -5,6 +5,7 @@ import { useApplied } from '../context/AdaptContext.js';
 import { ROOMS, peopleRows } from '../context/positions.js';
 // La 3D (three.js) est chargée à part pour alléger le premier affichage.
 const Scene = lazy(() => import('../context/Position3D.jsx').then((m) => ({ default: m.Scene })));
+const PositionSim = lazy(() => import('../context/PositionSim.jsx'));
 
 const FLOORS = [...new Set(ROOMS.map((r) => r.floor))].sort();
 const FLOOR_NAME = (f) => ['Rez-de-chaussée (RDC)', '1er étage', '2e étage'][f] || `Étage ${f}`;
@@ -18,8 +19,11 @@ export default function Positions() {
   const { data, error, reload } = useFetch('/api/positions', { poll: 5000 });
   const [busy, setBusy] = useState(false);
   const [floor, setFloor] = useState(null); // null = tous les étages
+  const [sim, setSim] = useState(false); // simulation : positions lues dans un scénario au lieu du direct
+  const [simRows, setSimRows] = useState(null);
   const mine = (data || []).find((p) => p.mine)?.room ?? null;
-  const rows = useMemo(() => peopleRows(data || []).map((p) => ({ ...p, confidence: 100 })), [data]);
+  const live = useMemo(() => peopleRows(data || []).map((p) => ({ ...p, confidence: 100 })), [data]);
+  const rows = sim && simRows ? simRows : live;
   const big = typeof window !== 'undefined' && window.innerWidth > 860;
   const h3d = !big ? 420 : floor === null ? 500 : 620; // côte à côte : plus large que haut
 
@@ -53,6 +57,16 @@ export default function Positions() {
       </section>
       {error && <ErrorBox message={error} onRetry={reload} />}
 
+      <section className={'card sim-card' + (sim ? ' on' : '')}>
+        <div className="row between wrap">
+          <h2>Simulation des positions {sim && <span className="pill">Simulation en cours</span>}</h2>
+          <button className={'btn sm ' + (sim ? 'ghost' : 'primary')} aria-pressed={sim} onClick={() => { setSim(!sim); if (sim) setSimRows(null); }}>{sim ? 'Revenir au direct' : 'Simuler'}</button>
+        </div>
+        {sim ? (
+          <Suspense fallback={<p className="muted">Chargement du scénario…</p>}><PositionSim onRows={setSimRows} /></Suspense>
+        ) : <p className="muted">Rejouez la position de chaque personne à un instant t, et simulez un capteur indisponible ou une localisation peu fiable.</p>}
+      </section>
+
       <section className="card">
         <div className="row between wrap">
           <h2>Plan de l’établissement</h2>
@@ -64,7 +78,7 @@ export default function Positions() {
         <Suspense fallback={<div className="c3d" style={{ height: h3d }} aria-busy="true">Chargement de la vue 3D…</div>}>
           <Scene rows={rows} economy={applied.has('economy')} floor={floor} height={h3d} />
         </Suspense>
-        <p className="legend"><i className="dot me" /> Vous <i className="dot prof" /> Enseignant <i className="dot student" /> Étudiant <span className="muted">· Glissez pour tourner, molette pour zoomer</span></p>
+        <p className="legend"><i className="dot me" /> {sim ? 'Personne suivie' : 'Vous'} <i className="dot prof" /> Enseignant <i className="dot student" /> Étudiant {sim && <><i className="dot weak" /> Position peu fiable </>}<span className="muted">· Glissez pour tourner, molette pour zoomer</span></p>
       </section>
 
       <div className="grid two">
@@ -73,11 +87,11 @@ export default function Positions() {
           return (
             <section key={f} className="card">
               <h2>{FLOOR_NAME(f)} <small className="muted">· {here.length} personne{here.length > 1 ? 's' : ''}</small></h2>
-              {here.length === 0 ? <p className="muted">Personne ne partage sa position à cet étage.</p> : (
+              {here.length === 0 ? <p className="muted">{sim ? 'Personne n’est localisé à cet étage à cet instant.' : 'Personne ne partage sa position à cet étage.'}</p> : (
                 <ul className="plain">
                   {ROOMS.filter((r) => r.floor === f && here.some((p) => p.room === r.name)).map((r) => (
                     <li key={r.name} className="room-row"><span className="room-chip" style={{ background: hex(r.color) }}>{r.name}</span>
-                      <span>{here.filter((p) => p.room === r.name).map((p) => (p.mine ? 'Vous' : p.student) + (p.role === 'prof' ? ' (enseignant)' : '')).join(', ')}</span></li>
+                      <span>{here.filter((p) => p.room === r.name).map((p) => (p.mine && !sim ? 'Vous' : p.student) + (p.role === 'prof' ? ' (enseignant)' : '') + (p.confidence < 60 ? ' (peu fiable)' : '')).join(', ')}</span></li>
                   ))}
                 </ul>
               )}

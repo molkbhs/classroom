@@ -71,7 +71,8 @@ module.exports = (app, auth, only, { notify }) => {
   checkWeather(); setInterval(checkWeather, 15 * 60000);
   app.get('/api/weather', auth, (_req, res) => res.json(status));
   // Démonstration : l'enseignant simule une météo difficile pour tester l'adaptation au contexte.
-  app.post('/api/weather/demo', auth, only('prof'), async (req, res) => {
+  // ouvert à tous (enseignants et étudiants) pour tester l'adaptation météo
+  app.post('/api/weather/demo', auth, async (req, res) => {
     const mode = req.body?.mode;
     if (mode !== null && !(mode in DEMO)) return res.status(400).json({ error: 'Mode inconnu.' });
     demoMode = mode;

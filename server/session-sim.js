@@ -15,14 +15,15 @@ module.exports = (app, auth, only, { notify, subjectOf, students, fail }) => {
   delete db.sessionSim;
   function clear(user) {
     const mine = new Set(db.subjects.filter((x) => x.profId === user.id).map((x) => x.id));
-    db.sessions = db.sessions.filter((s) => !(s.sim && mine.has(s.subjectId)));
+    db.sessions = db.sessions.filter((s) => !(s.sim && (s.simBy === user.id || mine.has(s.subjectId))));
     delete db.sessionSims[user.id];
     save();
   }
 
   // Le cours de l'enseignant le plus proche : celui en cours, sinon le prochain aujourd'hui, sinon sa première matière.
+  // Pour un étudiant : n'importe quel cours de l'emploi du temps.
   function pickClass(user) {
-    const mine = db.subjects.filter((s) => s.profId === user.id).map((s) => s.id);
+    const mine = db.subjects.filter((s) => user.role !== 'prof' || s.profId === user.id).map((s) => s.id);
     const now = hm(new Date());
     for (let k = 0; k < 60; k++) { // 60 jours : on saute les vacances
       const d = new Date(); d.setDate(d.getDate() + k);
@@ -35,10 +36,10 @@ module.exports = (app, auth, only, { notify, subjectOf, students, fail }) => {
   }
   const whenFr = (date, k) => k === null ? 'prévu' : k === 0 ? 'd’aujourd’hui' : k === 1 ? 'de demain' : 'du ' + new Date(date + 'T00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  function makeSession(subjectId, room, startAt, endAt) {
+  function makeSession(subjectId, room, startAt, endAt, by) {
     const records = {};
     students().forEach((st) => { records[st.id] = 'absent'; });
-    const s = { id: uid(), sim: true, subjectId, room, createdAt: new Date().toISOString(), startAt: startAt.toISOString(), endAt: endAt.toISOString(),
+    const s = { id: uid(), sim: true, simBy: by, subjectId, room, createdAt: new Date().toISOString(), startAt: startAt.toISOString(), endAt: endAt.toISOString(),
       code: String(Math.floor(100000 + Math.random() * 900000)), expiresAt: endAt.toISOString(), open: true, requireCode: false, times: {}, records };
     db.sessions.push(s);
     return s;
@@ -47,7 +48,9 @@ module.exports = (app, auth, only, { notify, subjectOf, students, fail }) => {
   // Ce que chacun voit (un seul bandeau, en langage simple).
   // étudiant : la simulation la plus récente encore valable ; enseignant : la sienne
   function view(user) {
-    const cands = user.role === 'prof' ? [db.sessionSims[user.id]] : Object.values(db.sessionSims).sort((a, b) => b.at.localeCompare(a.at));
+    const all = Object.values(db.sessionSims).sort((a, b) => b.at.localeCompare(a.at));
+    // enseignant : sa simulation, sinon celle qu'un étudiant a lancée sur un de ses cours
+    const cands = user.role === 'prof' ? [db.sessionSims[user.id], ...all.filter((x) => subjectOf(x.subjectId)?.profId === user.id)] : all;
     for (const sim of cands) { const v = sim && viewOne(user, sim); if (v?.mode) return v; }
     return { mode: null };
   }
@@ -71,7 +74,8 @@ module.exports = (app, auth, only, { notify, subjectOf, students, fail }) => {
 
   app.get('/api/session-sim', auth, (req, res) => res.json(view(req.user)));
 
-  app.post('/api/session-sim', auth, only('prof'), (req, res) => {
+  // ouvert aux étudiants aussi : chacun peut tester l'adaptation séance
+  app.post('/api/session-sim', auth, (req, res) => {
     const mode = req.body?.mode ?? null;
     if (![null, 'debut', 'fin', 'absent'].includes(mode)) return fail(res, 400, 'Scénario inconnu.');
     clear(req.user);
@@ -81,15 +85,16 @@ module.exports = (app, auth, only, { notify, subjectOf, students, fail }) => {
     const sub = de(subjectOf(subjectId).name), now = Date.now();
     const sim = { mode, subjectId, room, by: req.user.id, at: new Date().toISOString(), on: localDate(), date: mode === 'absent' ? date : localDate(), slotId: slot?.id || null, start: slot?.start || null, end: slot?.end || null, profName: req.user.name };
     if (mode === 'debut') {
-      const s = makeSession(subjectId, room, new Date(now + 5 * 60000), new Date(now + 95 * 60000));
+      const s = makeSession(subjectId, room, new Date(now + 5 * 60000), new Date(now + 95 * 60000), req.user.id);
       sim.sessionId = s.id;
       notify({ kind: 'attendance', title: `Le cours ${sub} commence dans 5 minutes`, text: `Rendez-vous en salle ${room}. Pensez à pointer votre présence.`, tab: 'home', actor: req.user });
     } else if (mode === 'fin') {
-      const s = makeSession(subjectId, room, new Date(now - 85 * 60000), new Date(now + 5 * 60000));
+      const s = makeSession(subjectId, room, new Date(now - 85 * 60000), new Date(now + 5 * 60000), req.user.id);
       sim.sessionId = s.id;
       notify({ kind: 'attendance', title: `Le cours ${sub} se termine dans 5 minutes`, text: 'Si vous n’avez pas encore pointé, faites-le maintenant.', tab: 'home', actor: req.user });
     } else {
-      sim.absentText = `${req.user.name} ne peut pas assurer le cours ${whenFr(date, inDays)}${slot ? ` de ${slot.start} à ${slot.end} (salle ${slot.room})` : ''}. Il n’aura pas lieu.`;
+      const prof = req.user.role === 'prof' ? req.user : db.users.find((u) => u.id === subjectOf(subjectId)?.profId);
+      sim.absentText = `${prof?.name || 'L’enseignant'} ne peut pas assurer le cours ${whenFr(date, inDays)}${slot ? ` de ${slot.start} à ${slot.end} (salle ${slot.room})` : ''}. Il n’aura pas lieu.`;
       notify({ kind: 'schedule', title: `Cours ${sub} annulé : enseignant absent`, text: sim.absentText, tab: 'timetable', actor: req.user });
     }
     db.sessionSims[req.user.id] = sim;

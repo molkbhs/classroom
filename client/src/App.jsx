@@ -11,6 +11,7 @@ import Homework from './pages/Homework.jsx';
 import Notifications from './pages/Notifications.jsx';
 import { HolidayLayer } from './live.jsx';
 import { manager } from './context/manager.js';
+import './context/battery.js'; // batterie réelle ou simulée → contexte (mode économie sous 10 %)
 import { useAdaptation } from './context/useAdaptation.js';
 import Simulator from './context/Simulator.jsx';
 import Positions from './pages/Positions.jsx';
