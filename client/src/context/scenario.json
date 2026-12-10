@@ -1,0 +1,9 @@
+[
+  { "t": "13:55", "label": "Avant la séance", "set": { "session": { "open": false }, "room": "Hall", "battery": 60, "noise": 50, "network": "good" }, "expect": [] },
+  { "t": "14:00", "label": "Pointage ouvert, en salle", "set": { "session": { "open": true, "room": "Lab 3", "checkedIn": false }, "room": "Lab 3" }, "expect": ["checkin"] },
+  { "t": "14:01", "label": "Salle bruyante", "set": { "noise": 80 }, "expect": ["checkin", "visualAlerts"] },
+  { "t": "14:02", "label": "Panne de localisation", "set": { "room": null }, "expect": ["confirmRoom", "visualAlerts"] },
+  { "t": "14:03", "label": "Batterie faible", "set": { "battery": 14 }, "expect": ["confirmRoom", "economy", "visualAlerts"] },
+  { "t": "14:05", "label": "Présence confirmée", "set": { "session": { "open": true, "room": "Lab 3", "checkedIn": true }, "noise": 70, "battery": 22 }, "expect": ["economy", "visualAlerts"] },
+  { "t": "14:10", "label": "Retour au calme, réseau faible", "set": { "noise": 55, "battery": 40, "network": "weak" }, "expect": ["lightContent"] }
+]
