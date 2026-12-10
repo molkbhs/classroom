@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.DS_Store
+# données locales (recréées automatiquement au démarrage)
+server/db.json
+server/uploads/

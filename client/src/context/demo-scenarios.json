@@ -1,0 +1,390 @@
+{
+ "init": {
+  "session": {
+   "open": false,
+   "room": "Lab 3",
+   "checkedIn": false
+  },
+  "battery": 80,
+  "noise": 45,
+  "network": "good",
+  "weather": "ok",
+  "people": {
+   "Nour": [
+    null,
+    0
+   ],
+   "Yassine": [
+    null,
+    0
+   ],
+   "Ines": [
+    null,
+    0
+   ],
+   "Amine": [
+    null,
+    0
+   ],
+   "Rim": [
+    null,
+    0
+   ],
+   "Omar": [
+    null,
+    0
+   ],
+   "Enseignant": [
+    null,
+    0
+   ]
+  }
+ },
+ "scenarios": [
+  {
+   "id": "normal",
+   "title": "Arrivée en cours",
+   "kind": "normal",
+   "summary": "Nour entre dans le bâtiment puis rejoint le Lab 3 pendant la séance.",
+   "steps": [
+    {
+     "t": "13:50",
+     "label": "Avant le cours",
+     "people": {
+      "Nour": [
+       "Hall",
+       92
+      ],
+      "Yassine": [
+       "Hall",
+       90
+      ],
+      "Ines": [
+       "Cafétéria",
+       88
+      ],
+      "Amine": [
+       "Bibliothèque",
+       90
+      ],
+      "Rim": [
+       "Hall",
+       91
+      ],
+      "Omar": [
+       "Cafétéria",
+       87
+      ],
+      "Enseignant": [
+       "Salle des profs",
+       95
+      ]
+     },
+     "expect": []
+    },
+    {
+     "t": "14:00",
+     "label": "Pointage ouvert, Nour est encore dans le Hall",
+     "session": {
+      "open": true,
+      "room": "Lab 3",
+      "checkedIn": false
+     },
+     "people": {
+      "Enseignant": [
+       "Lab 3",
+       95
+      ],
+      "Yassine": [
+       "Lab 3",
+       90
+      ],
+      "Rim": [
+       "Lab 3",
+       91
+      ]
+     },
+     "expect": []
+    },
+    {
+     "t": "14:02",
+     "label": "Nour entre dans le Lab 3",
+     "people": {
+      "Nour": [
+       "Lab 3",
+       92
+      ],
+      "Ines": [
+       "Lab 3",
+       88
+      ]
+     },
+     "expect": [
+      "checkin"
+     ]
+    },
+    {
+     "t": "14:04",
+     "label": "Nour confirme sa présence",
+     "session": {
+      "open": true,
+      "room": "Lab 3",
+      "checkedIn": true
+     },
+     "expect": []
+    },
+    {
+     "t": "14:10",
+     "label": "Presque tout le monde est arrivé",
+     "people": {
+      "Amine": [
+       "Lab 3",
+       90
+      ],
+      "Omar": [
+       "Lab 3",
+       87
+      ]
+     },
+     "expect": []
+    }
+   ]
+  },
+  {
+   "id": "degrade",
+   "title": "Panne de localisation et batterie faible",
+   "kind": "dégradé",
+   "summary": "Le capteur de position tombe en panne, puis la batterie baisse.",
+   "steps": [
+    {
+     "t": "14:00",
+     "label": "Tout va bien",
+     "session": {
+      "open": true,
+      "room": "Lab 3",
+      "checkedIn": false
+     },
+     "people": {
+      "Nour": [
+       "Lab 3",
+       90
+      ],
+      "Enseignant": [
+       "Lab 3",
+       95
+      ],
+      "Yassine": [
+       "Lab 3",
+       90
+      ]
+     },
+     "expect": [
+      "checkin"
+     ]
+    },
+    {
+     "t": "14:02",
+     "label": "Le capteur de position tombe en panne",
+     "people": {
+      "Nour": [
+       null,
+       0
+      ]
+     },
+     "expect": [
+      "confirmRoom"
+     ]
+    },
+    {
+     "t": "14:03",
+     "label": "La batterie tombe à 14 %",
+     "battery": 14,
+     "expect": [
+      "confirmRoom",
+      "economy"
+     ]
+    },
+    {
+     "t": "14:05",
+     "label": "La localisation revient",
+     "people": {
+      "Nour": [
+       "Lab 3",
+       88
+      ]
+     },
+     "expect": [
+      "checkin",
+      "economy"
+     ]
+    },
+    {
+     "t": "14:06",
+     "label": "Nour confirme sa présence",
+     "session": {
+      "open": true,
+      "room": "Lab 3",
+      "checkedIn": true
+     },
+     "expect": [
+      "economy"
+     ]
+    },
+    {
+     "t": "14:10",
+     "label": "Batterie à 24 % : le mode économie reste actif",
+     "battery": 24,
+     "expect": [
+      "economy"
+     ]
+    },
+    {
+     "t": "14:15",
+     "label": "Batterie à 40 % : retour à la normale",
+     "battery": 40,
+     "expect": []
+    }
+   ]
+  },
+  {
+   "id": "meteo",
+   "title": "Alerte météo",
+   "kind": "normal",
+   "summary": "De fortes pluies suspendent les cours de la journée.",
+   "steps": [
+    {
+     "t": "07:30",
+     "label": "Journée normale",
+     "expect": []
+    },
+    {
+     "t": "07:50",
+     "label": "Alerte pluie (80 mm prévus)",
+     "weather": "alert",
+     "expect": [
+      "weatherClosure"
+     ]
+    },
+    {
+     "t": "08:10",
+     "label": "Des étudiants arrivent quand même",
+     "people": {
+      "Nour": [
+       "Hall",
+       85
+      ],
+      "Yassine": [
+       "Hall",
+       85
+      ],
+      "Omar": [
+       "Accueil",
+       85
+      ]
+     },
+     "expect": [
+      "weatherClosure"
+     ]
+    },
+    {
+     "t": "08:30",
+     "label": "Ils quittent le bâtiment",
+     "people": {
+      "Nour": [
+       null,
+       0
+      ],
+      "Yassine": [
+       null,
+       0
+      ],
+      "Omar": [
+       null,
+       0
+      ]
+     },
+     "expect": [
+      "weatherClosure"
+     ]
+    },
+    {
+     "t": "17:00",
+     "label": "L'alerte est terminée",
+     "weather": "ok",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "id": "bruit",
+   "title": "Bruit et réseau faible",
+   "kind": "normal",
+   "summary": "Nour passe de la bibliothèque à la cafétéria, puis perd le réseau.",
+   "steps": [
+    {
+     "t": "15:00",
+     "label": "Calme à la bibliothèque",
+     "noise": 40,
+     "people": {
+      "Nour": [
+       "Bibliothèque",
+       90
+      ]
+     },
+     "expect": []
+    },
+    {
+     "t": "15:05",
+     "label": "Nour est à la cafétéria (82 dB)",
+     "noise": 82,
+     "people": {
+      "Nour": [
+       "Cafétéria",
+       90
+      ]
+     },
+     "expect": [
+      "visualAlerts"
+     ]
+    },
+    {
+     "t": "15:10",
+     "label": "70 dB : les alertes visuelles restent",
+     "noise": 70,
+     "expect": [
+      "visualAlerts"
+     ]
+    },
+    {
+     "t": "15:15",
+     "label": "Retour à la bibliothèque, réseau faible",
+     "noise": 50,
+     "network": "weak",
+     "people": {
+      "Nour": [
+       "Bibliothèque",
+       90
+      ]
+     },
+     "expect": [
+      "lightContent"
+     ]
+    },
+    {
+     "t": "15:20",
+     "label": "Réseau coupé",
+     "network": "offline",
+     "expect": [
+      "lightContent"
+     ]
+    },
+    {
+     "t": "15:30",
+     "label": "Réseau rétabli",
+     "network": "good",
+     "expect": []
+    }
+   ]
+  }
+ ]
+}
