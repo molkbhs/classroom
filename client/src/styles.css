@@ -380,3 +380,37 @@ svg.lucide { flex-shrink: 0; vertical-align: -0.18em; }
 .wx-advice.eco-on { background: #dff5e6; color: #0f4a2a; } [data-theme='dark'] .wx-advice.eco-on { background: #173d28; color: #c9f2d8; }
 .battery-card .wx-sim .row { margin-top: 8px; }
 .sim-toggle { justify-self: end; }
+/* ---- Carte Réseau (simulation) ---- */
+.network-card .net-pending { display: inline-flex; align-items: center; gap: 4px; }
+.network-card .wx-sim .row { margin-top: 8px; }
+.noise-card .wx-sim .row { margin-top: 8px; }
+/* ---- Bloc compact des 4 simulations (séance, batterie, réseau, bruit) ---- */
+.sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+.sim-grid > .card { padding: 12px; gap: 6px; min-width: 0; }
+.sim-grid > .card:has(.wx-sim[open]) { grid-column: 1 / -1; }
+.sim-grid h2 { font-size: .95rem; margin: 0; }
+.sim-grid .pill { font-size: .7rem; padding: 0 6px; }
+.sim-grid .wx-now { gap: 8px; }
+.sim-grid .wx-icon svg { width: 26px; height: 26px; }
+.sim-grid .wx-temp { font-size: 1.2rem; }
+.sim-grid .wx-now .muted:not(.net-pending) { display: none; }
+.sim-grid .session-card .wx-now strong { font-size: .85rem; line-height: 1.2; }
+.sim-grid .wx-advice { font-size: .78rem; padding: 4px 8px; }
+.sim-grid .wx-advice.ok { display: none; }
+.sim-grid .meter { height: 8px; }
+.sim-grid .wx-sim summary { font-size: .8rem; }
+.sim-grid .net-pending { font-size: .75rem; }
+/* ---- Notifications épinglées (échéance de devoir proche) ---- */
+.pinned-card { border-color: var(--warn); box-shadow: 4px 4px 0 var(--warn); }
+.pinned-card .day-title { display: flex; align-items: center; gap: 6px; }
+.notif.pinned .notif-icon { background: #ffe1cc; color: #c25400; }
+.notif.priority { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); border-left-color: var(--danger); }
+.notif.priority .notif-icon { background: var(--danger); color: #fff; }
+.notif .pill.warn { color: #8a4b00; border-color: #c25400; background: #fff1e0; font-size: .75rem; }
+.notif .pill.danger { color: #fff; border-color: var(--danger); background: var(--danger); font-size: .75rem; }
+.notif .due { display: inline-block; margin-top: 4px; }
+.notif-actions { display: flex; gap: 6px; align-items: center; }
+@media (max-width: 860px) { .notif-actions { grid-column: 2; } }
+.sim-grid .btn.sm, .sim-grid .wx-scn { font-size: .75rem; padding: 4px 8px; }
+.sim-grid .wx-sim .row { margin-top: 4px; gap: 6px; }
+.pinned-card .day-title { text-transform: none; }

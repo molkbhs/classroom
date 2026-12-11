@@ -78,7 +78,8 @@ let db = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : seed(
 db.holidays = db.holidays || [];
 if (db.lang !== 'fr') toFrench(db);
 db.notifications = db.notifications || [];   // journal de tout ce qui se passe (enseignants et étudiants)
-db.notifRead = db.notifRead || {};           // userId -> date de dernière lecture
+db.notifRead = db.notifRead || {};           // userId -> date de dernière lecture (« tout marquer comme lu »)
+db.notifSeen = db.notifSeen || {};           // userId -> ids des notifications lues une par une
 db.reminders = db.reminders || [];           // clés des rappels déjà envoyés (2 h / 10 min)
 if (!db.homeworks) {                         // devoirs + rendus
   db.homeworks = [

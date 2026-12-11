@@ -69,8 +69,8 @@ const only = (role) => (req, res, next) => (req.user.role === role ? next() : fa
 
 // ---------- notifications : chaque action d'un enseignant ou d'un étudiant est notée ----------
 // to : 'all' | 'students' | 'profs' | [userIds]
-function notify({ kind, title, text = '', tab = 'home', actor = null, to = 'all' }) {
-  db.notifications.push({ id: uid(), at: new Date().toISOString(), kind, title, text, tab, actorId: actor?.id || null, to });
+function notify({ kind, title, text = '', tab = 'home', actor = null, to = 'all', ref = null }) {
+  db.notifications.push({ id: uid(), at: new Date().toISOString(), kind, title, text, tab, actorId: actor?.id || null, to, ...(ref ? { ref } : {}) });
   if (db.notifications.length > 500) db.notifications.splice(0, db.notifications.length - 500);
   save();
 }
@@ -414,10 +414,18 @@ require('./session-sim')(app, auth, only, { notify, subjectOf, students, fail })
 // ---------- notifications ----------
 app.get('/api/notifications', auth, (req, res) => {
   const lastRead = db.notifRead[req.user.id] || '';
+  const seen = new Set(db.notifSeen[req.user.id] || []);
   const list = db.notifications.filter((n) => visibleTo(n, req.user)).slice(-200).reverse()
-    .map((n) => ({ ...n, mine: n.actorId === req.user.id, unread: n.actorId !== req.user.id && n.at > lastRead, actor: n.actorId ? publicUser(db.users.find((u) => u.id === n.actorId) || { id: '', name: '?', email: '', role: '', color: '#888' }) : null }));
+    .map((n) => ({ ...n, mine: n.actorId === req.user.id, unread: n.actorId !== req.user.id && n.at > lastRead && !seen.has(n.id), actor: n.actorId ? publicUser(db.users.find((u) => u.id === n.actorId) || { id: '', name: '?', email: '', role: '', color: '#888' }) : null }));
   res.json({ list, unread: list.filter((n) => n.unread).length, lastRead });
 });
-app.post('/api/notifications/read', auth, (req, res) => { db.notifRead[req.user.id] = new Date().toISOString(); save(); res.json({ ok: true }); });
+app.post('/api/notifications/read', auth, (req, res) => { db.notifRead[req.user.id] = new Date().toISOString(); db.notifSeen[req.user.id] = []; save(); res.json({ ok: true }); });
+// une seule notification lue (ouverte ou « Voir ») : les autres restent non lues
+app.post('/api/notifications/:id/read', auth, (req, res) => {
+  const ids = db.notifSeen[req.user.id] || (db.notifSeen[req.user.id] = []);
+  if (!ids.includes(req.params.id)) ids.push(req.params.id);
+  if (ids.length > 500) ids.splice(0, ids.length - 500);
+  save(); res.json({ ok: true });
+});
 app.use((_req, res) => fail(res, 404, 'Introuvable.'));
 app.listen(PORT, () => console.log(`Smart Classroom API on http://localhost:${PORT}`));

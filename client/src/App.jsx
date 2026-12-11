@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, Hourglass, UserX, CloudOff, Umbrella, AlarmClock, Bell, CalendarDays, ClipboardCheck, CloudLightning, CloudRain, LayoutDashboard, MapPin, NotebookPen, PenLine, Play, UserCheck } from 'lucide-react';
+import { WifiOff, Wifi, BellRing, Hourglass, UserX, CloudOff, Umbrella, AlarmClock, Bell, CalendarDays, ClipboardCheck, CloudLightning, CloudRain, LayoutDashboard, MapPin, NotebookPen, PenLine, Play, UserCheck } from 'lucide-react';
 import { api, setToken, setPollFactor, useFetch } from './api.js';
 import { Avatar, Field, dueIn, useToast } from './ui.jsx';
 import Home from './pages/Home.jsx';
@@ -12,6 +12,8 @@ import Notifications from './pages/Notifications.jsx';
 import { HolidayLayer } from './live.jsx';
 import { manager } from './context/manager.js';
 import './context/battery.js'; // batterie réelle ou simulée → contexte (mode économie sous 10 %)
+import './context/noise.js'; // bruit (micro ou simulé) → contexte (alertes visuelles au-dessus de 75 dB)
+import { useNetwork } from './context/network.js'; // réseau réel ou simulé → contexte (contenu allégé)
 import { useAdaptation } from './context/useAdaptation.js';
 import Simulator from './context/Simulator.jsx';
 import Positions from './pages/Positions.jsx';
@@ -88,9 +90,16 @@ function AlertStrips({ user, weather, go }) {
   useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(id); }, []);
   const ss = useFetch('/api/session-sim', { poll: 15000 }).data;
   const w = weather.data;
+  const net = useNetwork();
   const urgent = user.role === 'student' ? (hw.data || []).filter((h) => h.dueAt && !h.mySubmission && dueIn(h.dueAt).level === 'urgent') : [];
   return (
     <>
+      {net.value !== 'good' && (
+        <div className={'alert-strip ' + (net.value === 'offline' ? 'danger' : 'watch')} role="alert">
+          <span aria-hidden="true">{net.value === 'offline' ? <WifiOff size={20} /> : <Wifi size={20} />}</span>
+          <span><strong>{net.value === 'offline' ? 'Pas de connexion' : 'Réseau faible'} :</strong> {net.value === 'offline' ? 'les données affichées peuvent ne plus être à jour ; les envois reprendront quand le réseau reviendra.' : 'chargements ralentis, photos et pièces jointes masquées pour économiser la connexion.'}{net.mode === 'sim' && ' (simulation)'}</span>
+        </div>
+      )}
       {w?.ok && w.level !== 'ok' && (
         <div className={'alert-strip ' + (w.level === 'alerte' ? 'danger' : w.level === 'pluie' ? 'rain' : 'watch')} role="alert">
           <span aria-hidden="true">{w.level === 'alerte' ? <CloudLightning size={20} /> : w.level === 'pluie' ? <Umbrella size={20} /> : <CloudRain size={20} />}</span>

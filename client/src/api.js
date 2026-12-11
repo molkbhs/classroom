@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { network } from './context/network.js';
 
 let token = localStorage.getItem('token');
 export const setToken = (t) => {
@@ -7,6 +8,7 @@ export const setToken = (t) => {
 };
 
 export async function api(path, { method = 'GET', body, form } = {}) {
+  await network.gate(); // réseau simulé : latence (faible) ou échec (coupé)
   const res = await fetch(path, {
     method,
     headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },

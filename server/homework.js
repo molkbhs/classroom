@@ -29,7 +29,7 @@ module.exports = (app, auth, only, { notify, subjectOf, ownsSubject, students, p
     const h = { id: uid(), subjectId, authorId: req.user.id, title: title.trim(), body, attachment, dueAt: new Date(dueAt).toISOString(), createdAt: new Date().toISOString() };
     db.homeworks.push(h);
     save();
-    notify({ kind: 'homework', title: `Nouveau devoir : ${h.title}`, text: `${subjectOf(subjectId).name} · à rendre avant le ${dayFr(h.dueAt)} à ${hm(h.dueAt)}`, tab: 'homework', actor: req.user });
+    notify({ kind: 'homework', title: `Nouveau devoir : ${h.title}`, text: `${subjectOf(subjectId).name} · à rendre avant le ${dayFr(h.dueAt)} à ${hm(h.dueAt)}`, tab: 'homework', actor: req.user, ref: h.id });
     res.status(201).json(view(h, req.user));
   });
 
@@ -82,7 +82,7 @@ module.exports = (app, auth, only, { notify, subjectOf, ownsSubject, students, p
       const st = step(new Date(h.dueAt).getTime());
       if (!st) return;
       students().filter((u) => !subOf(h.id, u.id)).forEach((u) => once(`hw:${h.id}:${u.id}:${st.key}`, () =>
-        notify({ kind: 'reminder', title: `Rappel : « ${h.title} » est à rendre ${st.label}`, text: `${subjectOf(h.subjectId)?.name} · date limite ${hm(h.dueAt)}. Vous ne l’avez pas encore rendu.`, tab: 'homework', to: [u.id] })));
+        notify({ kind: 'reminder', title: `Rappel : « ${h.title} » est à rendre ${st.label}`, text: `${subjectOf(h.subjectId)?.name} · date limite ${hm(h.dueAt)}. Vous ne l’avez pas encore rendu.`, tab: 'homework', to: [u.id], ref: h.id })));
     });
     db.exams.forEach((e) => {
       const st = step(new Date(`${e.date}T${e.time || '08:00'}`).getTime());

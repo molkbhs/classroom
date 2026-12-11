@@ -5,6 +5,10 @@ import { DAYS, Empty, Loading, SubjectTag, ago, dayAfter, fmtDateTime, inDays, l
 import { NowCard, useHoliday } from '../live.jsx';
 import { Eye, EyeOff, Battery, BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, Leaf, Pause, Plug, TrendingDown } from 'lucide-react';
 import { battery, useBattery } from '../context/battery.js';
+import { Wifi, WifiLow, WifiOff, Gauge } from 'lucide-react';
+import { network, useNetwork, LATENCY } from '../context/network.js';
+import { Volume, Volume1, Volume2, VolumeX, Mic, MicOff, Shuffle, MessageSquareWarning } from 'lucide-react';
+import { noise, useNoise } from '../context/noise.js';
 import { useApplied } from '../context/AdaptContext.js';
 import { DueBadge } from './Homework.jsx';
 
@@ -141,7 +145,7 @@ export function BatteryCard() {
       </div>
       {lvl !== null && <div className="meter bat-meter" role="img" aria-label={`Batterie ${lvl} %`}><i className={lvl < ECO ? 'low' : ''} style={{ width: lvl + '%' }} /><b style={{ left: ECO + '%' }} title="Seuil du mode économie" /></div>}
       <p className={'wx-advice ' + (eco ? 'eco-on' : 'ok')}><Leaf size={16} /> {eco ? 'Mode économie actif : thème sombre, animations coupées, actualisation 10 fois plus lente.' : `Le mode économie s’active automatiquement sous ${ECO} %.`}</p>
-      {showSims && <details className="wx-sim" open={b.mode === 'sim'}><summary>Simuler la batterie</summary>
+      {showSims && <details className="wx-sim"><summary>Simuler la batterie</summary>
         <label className="field"><span>Niveau : {lvl ?? '–'} %</span><input type="range" min="0" max="100" value={lvl ?? 100} onChange={(e) => battery.set(+e.target.value)} /></label>
         <div className="row wrap">
           {BAT_PRESETS.map((v) => <button key={v} className={'btn sm ' + (v < ECO ? 'primary' : 'ghost')} aria-pressed={b.mode === 'sim' && lvl === v} onClick={() => battery.set(v)}>{v} %</button>)}
@@ -157,6 +161,93 @@ export function BatteryCard() {
     </section>
   );
 }
+
+// Réseau : état réel ou simulé. Faible ou coupé → règle « Contenu allégé » (photos et pièces jointes masquées).
+const NET = [
+  { v: 'good', label: 'Bon', Icon: Wifi },
+  { v: 'weak', label: 'Faible', Icon: WifiLow },
+  { v: 'offline', label: 'Coupé', Icon: WifiOff },
+];
+export function NetworkCard() {
+  const n = useNetwork();
+  const [showSims] = useShowSims();
+  const light = useApplied().has('lightContent');
+  if (!showSims) return null; // simulations masquées : la carte Réseau disparaît
+  const cur = NET.find((x) => x.v === n.value) || NET[0];
+  const tone = n.value === 'good' ? 'ok' : n.value === 'weak' ? 'mid' : 'low';
+  const text = n.value === 'offline' ? 'Aucune connexion : les requêtes échouent, les données affichées peuvent être anciennes.'
+    : n.value === 'weak' ? `Connexion lente : chaque requête prend ${LATENCY.weak / 1000} s de plus.` : 'Connexion normale.';
+  return (
+    <section className={'card weather-card battery-card network-card t-' + tone}>
+      <div className="row between"><h2>Réseau</h2>{n.mode === 'sim' && <span className="pill">Simulation</span>}</div>
+      <div className="wx-now">
+        <span className="wx-icon" aria-hidden="true"><cur.Icon size={44} strokeWidth={1.75} /></span>
+        <div><strong className="wx-temp">{cur.label}</strong>
+          <span className="muted">{text}{n.mode === 'real' && n.detail ? ` (${n.detail})` : ''}</span>
+          {n.pending > 0 && <span className="muted net-pending"><Gauge size={14} /> {n.pending} requête{n.pending > 1 ? 's' : ''} en attente…</span>}</div>
+      </div>
+      <p className={'wx-advice ' + (light ? 'eco-on' : 'ok')}><WifiLow size={16} /> {light ? 'Contenu allégé actif : photos de profil et pièces jointes masquées.' : 'Le contenu s’allège automatiquement si le réseau devient faible ou coupé.'}</p>
+      <details className="wx-sim"><summary>Simuler le réseau</summary>
+        <div className="row wrap" role="group" aria-label="État du réseau simulé">
+          {NET.map(({ v, label, Icon }) => <button key={v} className={'btn sm ' + (v === 'good' ? 'ghost' : 'primary')} aria-pressed={n.mode === 'sim' && n.value === v} onClick={() => network.set(v)}><Icon size={14} /> {label}</button>)}
+        </div>
+        <div className="row wrap">
+          <button className="btn ghost sm" disabled={n.mode === 'real'} onClick={network.useReal}><RotateCcw size={14} /> Revenir au réseau réel</button>
+        </div>
+      </details>
+    </section>
+  );
+}
+
+// Bruit : microphone (estimation) ou simulation. Au-dessus de 75 dB → « Alertes visuelles » (sortie à 65 dB).
+const LOUD = 75;
+const NOISE_PRESETS = [
+  { v: 35, label: 'Calme' },
+  { v: 55, label: 'Conversation' },
+  { v: 70, label: 'Cours animé' },
+  { v: 82, label: 'Bruyant' },
+  { v: 95, label: 'Très bruyant' },
+];
+export function NoiseCard() {
+  const n = useNoise();
+  const [showSims] = useShowSims();
+  const toast = useToast();
+  const visual = useApplied().has('visualAlerts');
+  if (!showSims) return null; // simulations masquées : la carte Bruit disparaît
+  const lvl = n.level === null ? null : Math.round(n.level);
+  const Icon = lvl === null ? VolumeX : lvl > LOUD ? Volume2 : lvl > 50 ? Volume1 : Volume;
+  const tone = lvl === null ? 'na' : lvl > LOUD ? 'low' : lvl > 60 ? 'mid' : 'ok';
+  const label = lvl === null ? '' : NOISE_PRESETS.reduce((a, p) => (Math.abs(p.v - lvl) < Math.abs(a.v - lvl) ? p : a)).label;
+  return (
+    <section className={'card weather-card battery-card noise-card t-' + tone}>
+      <div className="row between"><h2>Bruit ambiant</h2>{n.mode === 'sim' ? <span className="pill">Simulation</span> : n.mode === 'mic' && <span className="pill">Micro</span>}</div>
+      <div className="wx-now">
+        <span className="wx-icon" aria-hidden="true"><Icon size={44} strokeWidth={1.75} /></span>
+        <div><strong className="wx-temp">{lvl === null ? '–' : lvl + ' dB'}</strong>
+          <span className="muted">{lvl === null ? 'Aucune mesure : activez le micro ou simulez un niveau.' : `${label}${n.mode === 'mic' ? ' · estimation au microphone' : n.wander ? ' · niveau qui varie' : ' · niveau simulé'}`}</span></div>
+      </div>
+      {lvl !== null && <div className="meter bat-meter" role="img" aria-label={`Bruit ${lvl} dB`}><i className={lvl > LOUD ? 'low' : ''} style={{ width: Math.min(100, (lvl - 20)) + '%' }} /><b style={{ left: (LOUD - 20) + '%' }} title="Seuil des alertes visuelles" /></div>}
+      <p className={'wx-advice ' + (visual ? 'eco-on' : 'ok')}><MessageSquareWarning size={16} /> {visual ? 'Alertes visuelles actives : les notifications deviennent de grands bandeaux en haut de l’écran.' : `Au-dessus de ${LOUD} dB, les notifications passent en grands bandeaux visuels.`}</p>
+      {n.error && <p className="muted" role="alert">{n.error}</p>}
+      <details className="wx-sim"><summary>Simuler le bruit</summary>
+        <label className="field"><span>Niveau : {lvl ?? '–'} dB</span><input type="range" min="20" max="110" value={lvl ?? 50} onChange={(e) => noise.set(+e.target.value)} /></label>
+        <div className="row wrap">
+          {NOISE_PRESETS.map((p) => <button key={p.v} className={'btn sm ' + (p.v > LOUD ? 'primary' : 'ghost')} aria-pressed={n.mode === 'sim' && lvl === p.v && !n.wander} onClick={() => noise.set(p.v)}>{p.label} · {p.v} dB</button>)}
+        </div>
+        <div className="row wrap">
+          <button className="btn ghost sm" aria-pressed={n.wander} onClick={() => noise.wander(!n.wander)}><Shuffle size={14} /> {n.wander ? 'Figer le niveau' : 'Faire varier'}</button>
+          {n.mode === 'mic' ? <button className="btn ghost sm" onClick={noise.off}><MicOff size={14} /> Couper le micro</button>
+            : <button className="btn ghost sm" onClick={noise.useMic}><Mic size={14} /> Mesurer au micro</button>}
+          <button className="btn ghost sm" disabled={n.mode === 'off'} onClick={noise.off}><RotateCcw size={14} /> Arrêter la mesure</button>
+          <button className="btn ghost sm" onClick={() => toast('Notification de test : la séance commence dans 5 minutes.', { type: 'warn' })}><BellRing size={14} /> Tester une notification</button>
+        </div>
+      </details>
+    </section>
+  );
+}
+
+// Bloc compact des cartes de simulation (2 × 2) ; une carte dont on ouvre les réglages prend toute la largeur.
+function SimGrid({ children }) { return <div className="sim-grid" aria-label="Simulations">{children}</div>; }
 
 // Devoirs dont l'échéance est proche (non rendus pour l'étudiant, en cours pour l'enseignant).
 function SoonHomework({ user, hw, go, title = 'Devoirs à rendre bientôt' }) {
@@ -190,6 +281,7 @@ export default function Home({ user, go, weather }) {
   const hol = useHoliday();
   const ssim = useFetch('/api/session-sim', { poll: 15000 });
   const applied = useApplied(), closed = applied.has('weatherClosure');
+  const [showSims] = useShowSims();
   if ([sched, posts, exams, att, hw].some((x) => x.loading && !x.data)) return <Loading />;
 
   const holiday = hol.data?.current;
@@ -206,7 +298,7 @@ export default function Home({ user, go, weather }) {
           </div>
         </section>
         <SoonHomework user={user} hw={hw} go={go} title={isProf ? 'Devoirs en cours' : 'Seuls devoirs à ne pas oublier'} />
-        <div className="side-stack"><SimToggle /><WeatherCard user={user} weather={weather} /><BatteryCard /></div>
+        <div className="side-stack"><SimToggle /><WeatherCard user={user} weather={weather} />{showSims && <SimGrid><BatteryCard /><NetworkCard /><NoiseCard /></SimGrid>}</div>
       </div>
     );
   }
@@ -224,12 +316,7 @@ export default function Home({ user, go, weather }) {
   return (
     <div className="grid home">
       <div className="span2"><NowCard user={user} go={go} /></div>
-      <div className="side-stack">{/* simulations côte à côte : météo, séance et batterie (enseignant et étudiant) */}
-        <SimToggle />
-        <WeatherCard user={user} weather={weather} />
-        <SessionCard sim={ssim} />
-        <BatteryCard />
-      </div>
+      <div className="side-stack"><SimToggle /><WeatherCard user={user} weather={weather} /></div>
       <section className="card span2">
         <h2>{closed ? 'Cours suspendus' : today ? `Cours du ${DAYS[today].toLowerCase()}` : 'Pas de cours aujourd’hui'}</h2>
         {closed ? <Empty title="Cours suspendus">Alerte météo : tous les cours du jour sont suspendus.</Empty> : todays.length === 0 ? <Empty title="Rien de prévu">Journée libre : consultez l’emploi du temps de la semaine.</Empty> : (
@@ -244,6 +331,9 @@ export default function Home({ user, go, weather }) {
           </ul>
         )}
       </section>
+      {showSims && <SimGrid>{/* bloc de 4 simulations compactes, à côté des cours (enseignant et étudiant) */}
+        <SessionCard sim={ssim} /><BatteryCard /><NetworkCard /><NoiseCard />
+      </SimGrid>}
 
       <section className="card stats">
         {isProf ? (
